@@ -21,7 +21,7 @@ class ImportExportService {
   /// 导出密码数据到JSON文件（支持加密）
   Future<String?> exportPasswords(
     List<PasswordEntry> passwords, {
-    bool encrypt = false,
+    bool encrypt = true,
     String? masterPassword,
   }) async {
     try {
@@ -172,8 +172,7 @@ class ImportExportService {
 
         try {
     // print('尝试解密数据');
-          final decryptedData =
-              _decryptData(data['data'] as String, decryptPassword);
+          final decryptedData = _decryptData(data, decryptPassword);
           final decryptedJson =
               jsonDecode(decryptedData) as Map<String, dynamic>;
     // print('解密成功');
@@ -203,8 +202,7 @@ class ImportExportService {
       // 检查是否是加密文件
       if (data['encrypted'] == true && data.containsKey('data')) {
         try {
-          final decryptedData =
-              _decryptData(data['data'] as String, decryptPassword);
+          final decryptedData = _decryptData(data, decryptPassword);
           final decryptedJson =
               jsonDecode(decryptedData) as Map<String, dynamic>;
           return _parsePasswordData(decryptedJson, wasEncrypted: true);
@@ -312,17 +310,16 @@ class ImportExportService {
     return base64Encode(result);
   }
 
-  /// 解密数据（自动检测新旧格式，向后兼容旧版 XOR 加密）
-  String _decryptData(String encryptedData, String password) {
-    final allBytes = base64Decode(encryptedData);
-
-    // 检测格式：新格式至少 48 字节（16 salt + 16 iv + 16 密文块），
-    // 且第33字节应为 0x50 ('P') 作为 "PM" 标记
-    if (allBytes.length >= 48 && allBytes[32] == 0x50 && allBytes[33] == 0x4D) {
-      return _decryptDataAes(allBytes, password);
+  /// 按导出文件声明的格式读取，旧版 1.0.0 没有 encryption 字段。
+  String _decryptData(Map<String, dynamic> data, String password) {
+    final bytes = base64Decode(data['data'] as String);
+    if (data['encryption'] == 'aes-256-cbc') {
+      return _decryptDataAes(bytes, password);
     }
-    // 向后兼容：旧版 XOR 格式
-    return _decryptDataLegacy(allBytes, password);
+    if (data['version'] == '1.0.0' && data['encryption'] == null) {
+      return _decryptDataLegacy(bytes, password);
+    }
+    throw const FormatException('不支持的备份格式');
   }
 
   /// AES-256-CBC 解密（新格式）

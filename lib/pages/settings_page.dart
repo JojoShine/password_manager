@@ -10,6 +10,7 @@ import '../services/secure_storage_service.dart';
 import '../services/settings_service.dart';
 import '../theme/internal_ui_theme.dart';
 import '../widgets/app_update_section.dart';
+import '../widgets/change_master_password_dialog.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -667,10 +668,30 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 8),
             const Text(
               '可选择 iCloud Drive 等同步目录。第二台设备请选择“使用已有密码库”。'
-              '文件为明文，请妥善管理目录权限；云盘同步有延迟，请避免多设备同时编辑。',
+              '密码库使用主密码加密。云盘同步有延迟，请避免多设备同时编辑。',
               style: TextStyle(fontSize: 12, height: 1.5),
             ),
           ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                final changed = await showDialog<bool>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => const ChangeMasterPasswordDialog(),
+                );
+                if (changed == true && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('主密码已修改')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.lock_reset),
+              label: const Text('修改主密码'),
+            ),
+          ),
           const SizedBox(height: 20),
           Divider(color: Theme.of(context).colorScheme.outline),
           const SizedBox(height: 12),

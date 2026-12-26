@@ -3,6 +3,8 @@
 
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
+#include <flutter/encodable_value.h>
 
 #include <memory>
 
@@ -27,6 +29,10 @@ class FlutterWindow : public Win32Window {
   // The project to run.
   flutter::DartProject project_;
   std::unique_ptr<LockoraUpdater> updater_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> security_;
+  DWORD clipboard_sequence_ = 0;
+  bool CopySensitive(const std::string& text);
+  void ClearSensitive();
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;

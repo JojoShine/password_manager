@@ -59,7 +59,7 @@
             </div>
             <figcaption class="product-caption mono">
               <span>一个界面，集中管理</span>
-              <span>V3.1.2</span>
+              <span>V3.1.3</span>
             </figcaption>
           </figure>
 
@@ -244,6 +244,13 @@
         </div>
         <div class="faq-list reveal">
           <details open>
+            <summary>3.1.3 · 2026-12-26</summary>
+            <p>修复 macOS 关闭窗口后从 Dock 打开总要重新解锁的问题。后台达到设定时限或系统锁屏时自动锁定。</p>
+            <p>支持在设置中修改主密码，已有短主密码仍可解锁。桌面应用复制的凭据在 30 秒后或锁定时清除。JSON 导出默认加密，修复部分旧备份的导入问题。</p>
+            <p>3.1.0 至 3.1.2 用户可在“设置 → 版本与更新”检查并安装。从未加密的旧版升级时，请先让所有同步设备退出旧版并完成升级，再解锁迁移。</p>
+            <p><a href="https://github.com/JojoShine/password_manager/releases/tag/lockora-v3.1.3" target="_blank" rel="noopener noreferrer">查看完整发布说明与下载文件 →</a></p>
+          </details>
+          <details>
             <summary>3.1.2 · 2026-11-07</summary>
             <p>优化加密密码库的主密码解锁速度：macOS 和 Windows 改用系统原生实现执行密钥派生，并继续在后台计算。</p>
             <p>加密强度和密码库格式保持不变，继续使用 PBKDF2-HMAC-SHA256（600,000 次）与 AES-256-GCM。原主密码和 3.1.1 密码库直接兼容，不需要重新迁移。</p>
@@ -276,12 +283,12 @@
           <p>下载适合系统的安装包，按照下方说明完成安装。</p>
         </div>
         <div class="download-options reveal">
-          <a class="download-card" href="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-macos.zip" download>
+          <a class="download-card" href="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-macos.zip" download>
             <span class="os-icon mono" aria-hidden="true">MAC</span>
             <span><strong>下载 macOS 版</strong><small>ZIP 压缩包</small></span>
             <span class="pixel-arrow" aria-hidden="true">↓</span>
           </a>
-          <a class="download-card" href="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-windows-setup.exe" download>
+          <a class="download-card" href="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-windows-setup.exe" download>
             <span class="os-icon mono" aria-hidden="true">WIN</span>
             <span><strong>下载 Windows 版</strong><small>EXE 安装包</small></span>
             <span class="pixel-arrow" aria-hidden="true">↓</span>

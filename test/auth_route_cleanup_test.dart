@@ -19,7 +19,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await SettingsService.instance.init();
     await AuthService.instance.initialize();
-    await AuthService.instance.setMasterPassword('test', 'test');
+    await AuthService.instance
+        .setMasterPassword('test master phrase', 'test master phrase');
 
     await tester.pumpWidget(const MaterialApp(home: AuthWrapper()));
     await tester.pump();

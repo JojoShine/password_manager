@@ -13,7 +13,8 @@ void main() {
     await SettingsService.instance.init();
     await SettingsService.instance.setLockTimeout(timeoutMinutes);
     await authService.initialize();
-    await authService.setMasterPassword('password123', 'password123');
+    await authService.setMasterPassword(
+        'test master phrase', 'test master phrase');
   }
 
   test('foreground time alone never triggers automatic lock', () async {
@@ -67,6 +68,36 @@ void main() {
     );
 
     expect(needsAuth, isTrue);
+    expect(authService.isSessionUnlocked, isFalse);
+  });
+
+  testWidgets('locks at the background deadline without waiting for resume',
+      (tester) async {
+    await unlock();
+    final start = DateTime.now();
+    authService.markBackgrounded(start);
+    await tester.pump(const Duration(minutes: 10));
+    authService.markBackgrounded(start.add(const Duration(minutes: 10)));
+    await tester.pump(const Duration(minutes: 19, seconds: 59));
+    expect(authService.isSessionUnlocked, isTrue);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(authService.isSessionUnlocked, isFalse);
+    expect(authService.hasCurrentMasterPassword(), isFalse);
+  });
+
+  testWidgets('reopening before timeout cancels the previous deadline',
+      (tester) async {
+    await unlock(timeoutMinutes: 1);
+    final start = DateTime.now();
+    authService.markBackgrounded(start);
+    await tester.pump(const Duration(seconds: 40));
+    await authService
+        .resumeFromBackground(start.add(const Duration(seconds: 40)));
+    authService.markBackgrounded(start.add(const Duration(seconds: 50)));
+    await tester.pump(const Duration(seconds: 20));
+    expect(authService.isSessionUnlocked, isTrue);
+    await tester.pump(const Duration(seconds: 40));
     expect(authService.isSessionUnlocked, isFalse);
   });
 }

@@ -6,9 +6,9 @@
 
 **一款像素风格、无需账户、数据保存在本机的桌面密码管理器。**
 
-[macOS 下载](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-macos.zip) · [Windows 下载](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-windows-setup.exe) · [问题反馈](https://github.com/JojoShine/password_manager/issues) · [TBTparent](https://tbtparent.me)
+[macOS 下载](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-macos.zip) · [Windows 下载](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-windows-setup.exe) · [问题反馈](https://github.com/JojoShine/password_manager/issues) · [TBTparent](https://tbtparent.me)
 
-![Version](https://img.shields.io/badge/version-3.1.2-26231f)
+![Version](https://img.shields.io/badge/version-3.1.3-26231f)
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-2f67c7)
 ![License](https://img.shields.io/badge/license-MIT-d9aa13)
 
@@ -27,17 +27,17 @@
 
 ## 下载与安装
 
-当前发布版本为 `3.1.2`，提供 macOS 和 Windows 桌面版。
+当前发布版本为 `3.1.3`，提供 macOS 和 Windows 桌面版。
 
 ### Windows
 
-1. 下载 [Lockora-3.1.2-windows-setup.exe](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-windows-setup.exe)。
+1. 下载 [Lockora-3.1.3-windows-setup.exe](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-windows-setup.exe)。
 2. 退出旧版应用，运行安装程序，按提示完成当前用户安装。
 3. 从开始菜单或桌面快捷方式启动 Lockora。安装和卸载不会删除密码库。
 
 ### macOS
 
-1. 下载 [Lockora-3.1.2-macos.zip](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.2/Lockora-3.1.2-macos.zip)。
+1. 下载 [Lockora-3.1.3-macos.zip](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/lockora/releases/3.1.3/Lockora-3.1.3-macos.zip)。
 2. 退出旧版应用，解压后将 `Lockora.app` 拖入本机“应用程序”目录。
 3. 从“应用程序”目录启动 Lockora，确认密码库和设置正常后，再移除旧 `PasswordManager.app`。
 
@@ -45,7 +45,7 @@
 
 ## 首次使用
 
-1. 启动应用并设置主密码。主密码不限制长度，但应选择自己能够记住且不易被猜到的内容。
+1. 启动应用并设置主密码。新主密码不计首尾空白至少 6 个字符，可使用纯数字或中文短语。强度提示仅供参考。已有的短主密码仍能解锁。
 2. 主密码无法由开发者找回，请妥善保管。
 3. 点击“添加密码”创建第一条记录，或通过右上角的数据菜单导入已有密码。
 4. 建议在录入数据后及时导出一份加密备份，并将备份保存在可靠位置。
@@ -91,14 +91,20 @@
 
 升级前请先让所有同步设备退出旧版并安装 3.1.1，再在首台设备用原主密码成功解锁并迁移。旧版不能读取新格式，不能再写入同一个同步目录。迁移会校验当前库，错误密码或损坏的主文件不会被自动用备份覆盖。
 
-迁移只保护当前目录中的活动文件，不会自动清理旧目录副本、历史导出或云盘历史版本。外部备份仍可选择“加密 JSON”；普通 JSON 与 CSV 导出是明文，需自行保管。加密保护不等同于整个磁盘加密。
+迁移只保护当前目录中的活动文件，不会自动清理旧目录副本、历史导出或云盘历史版本。JSON 默认加密导出。手动选择明文 JSON 或 CSV 时，文件包含可直接读取的密码，需自行保管。
+
+在“设置 → 数据与应用 → 修改主密码”中验证当前主密码后即可更换。其他设备同步完成后请使用新主密码解锁。历史加密导出文件仍需使用导出时的主密码。
+
+桌面应用的“分享”按钮可单独复制账号或密码，复制完整记录需确认。使用应用内复制按钮复制的凭据会在 30 秒后或锁定时清除，期间复制的新内容会保留。此操作不清理剪贴板历史，也不覆盖浏览器扩展自行复制的内容。
 
 “一键重置密码数据”会清空密码记录与备份内容，保留一个可由原主密码解锁的空加密库及界面设置。执行前请确认已经完成所需备份。
 
 ## 自动锁定
 
-- 应用进入后台后开始计算离开时间，回到前台时检查是否达到锁定时限。
+- macOS 点击红色关闭按钮会隐藏窗口，点击 Dock 图标即可恢复。按 ⌘Q 完全退出后，下次启动需要重新解锁。
+- 应用进入后台后开始计时，达到时限自动锁定。提前返回前台会取消本次计时。电脑休眠后，应用回到前台或浏览器扩展请求密码时会再次检查是否超时。
 - 默认自动锁定时间为 30 分钟，可在设置中调整。
+- macOS 和 Windows 收到系统锁屏通知时立即锁定密码库。
 - 手动锁定或自动锁定都会关闭当前打开的业务弹窗并返回解锁页。
 - 连续输错主密码达到限制后，应用会暂时禁止继续尝试。
 

@@ -22,7 +22,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await SettingsService.instance.init();
     await authService.initialize();
-    await authService.setMasterPassword('password123', 'password123');
+    await authService.setMasterPassword(
+        'test master phrase', 'test master phrase');
     expect(await server.startServer(), isTrue);
   });
 
@@ -57,6 +58,18 @@ void main() {
     expect(status, HttpStatus.locked);
     expect(body['code'], 'APP_LOCKED');
     expect(jsonEncode(body), isNot(contains(server.serverToken!)));
+  });
+
+  test('extension observes expired background time before a delayed timer runs',
+      () async {
+    authService.markBackgrounded(
+      DateTime.now().subtract(const Duration(minutes: 31)),
+    );
+    final (status, body) = await get('/config');
+
+    expect(status, HttpStatus.locked);
+    expect(body['code'], 'APP_LOCKED');
+    expect(authService.isSessionUnlocked, isFalse);
   });
 
   test('locked credential endpoint is rejected before token validation',

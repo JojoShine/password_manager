@@ -267,7 +267,7 @@ class LocalServerService {
 
     try {
       if (_requiresUnlockedSession(request.uri.path) &&
-          !AuthService.instance.isSessionUnlocked) {
+          await AuthService.instance.checkBackgroundLock(DateTime.now())) {
         await _sendErrorResponse(
           request.response,
           HttpStatus.locked,

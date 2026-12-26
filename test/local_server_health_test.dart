@@ -21,8 +21,8 @@ void main() {
     await SettingsService.instance.init();
     await AuthService.instance.initialize();
     await AuthService.instance.setMasterPassword(
-      'password123',
-      'password123',
+      'test master phrase',
+      'test master phrase',
     );
     expect(await server.startServer(), isTrue);
   });

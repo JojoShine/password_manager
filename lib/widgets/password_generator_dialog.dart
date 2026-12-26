@@ -1,11 +1,11 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models/category.dart';
 import '../models/password_entry.dart';
 import '../theme/internal_ui_theme.dart';
+import 'credential_copy.dart';
 
 class PasswordGeneratorDialog extends StatefulWidget {
   const PasswordGeneratorDialog({super.key});
@@ -95,19 +95,6 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
     setState(() {
       _generatedPassword = password;
     });
-  }
-
-  /// 复制到剪贴板
-  Future<void> _copyToClipboard(String text, String label) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$label已复制到剪贴板'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
   }
 
   /// 保存为密码条目
@@ -427,7 +414,8 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
                     tooltip: '重新生成',
                   ),
                   IconButton(
-                    onPressed: () => _copyToClipboard(_generatedPassword, '密码'),
+                    onPressed: () =>
+                        copyCredential(context, _generatedPassword, '密码'),
                     icon: const Icon(Icons.copy),
                     tooltip: '复制密码',
                   ),

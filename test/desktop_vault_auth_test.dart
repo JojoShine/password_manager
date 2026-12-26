@@ -34,25 +34,25 @@ void main() {
 
   test('new vault replaces fast verifier and locked disk operations fail',
       () async {
-    await auth.setMasterPassword('master', 'master');
+    await auth.setMasterPassword('test master phrase', 'test master phrase');
     expect((await auth.getCurrentSettings()).masterPasswordHash,
         AuthService.desktopVaultMarker);
     await auth.lockApp();
     await expectLater(
         storage.loadPasswords(), throwsA(isA<PasswordStoreException>()));
     expect(await auth.verifyMasterPassword('wrong'), isFalse);
-    expect(await auth.verifyMasterPassword('master'), isTrue);
+    expect(await auth.verifyMasterPassword('test master phrase'), isTrue);
   });
   test(
       'encrypted vault authenticates without settings and ignores stale SHA verifier',
       () async {
-    await auth.setMasterPassword('real-master', 'real-master');
+    await auth.setMasterPassword('real master phrase', 'real master phrase');
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('app_settings');
     await auth.initialize();
     expect(await auth.isFirstLaunch(), isFalse);
     expect(await auth.hasMasterPassword(), isTrue);
-    expect(await auth.verifyMasterPassword('real-master'), isTrue);
+    expect(await auth.verifyMasterPassword('real master phrase'), isTrue);
     await prefs.setString(
         'app_settings',
         jsonEncode(AppSettings(
@@ -63,7 +63,7 @@ void main() {
             .toMap()));
     await auth.initialize();
     expect(await auth.verifyMasterPassword('wrong'), isFalse);
-    expect(await auth.verifyMasterPassword('real-master'), isTrue);
+    expect(await auth.verifyMasterPassword('real master phrase'), isTrue);
   });
   test(
       'legacy SHA must verify before plaintext migration and preferences cleanup',
@@ -95,30 +95,41 @@ void main() {
   });
   test('clear records keeps same master password and restart remains locked',
       () async {
-    await auth.setMasterPassword('master', 'master');
+    await auth.setMasterPassword('test master phrase', 'test master phrase');
     await storage.savePasswords([
       jsonEncode({'password': 'delete-me'})
     ]);
     await storage.clearPasswords();
     await auth.initialize();
     expect(await auth.verifyMasterPassword('wrong'), isFalse);
-    expect(await auth.verifyMasterPassword('master'), isTrue);
+    expect(await auth.verifyMasterPassword('test master phrase'), isTrue);
     expect(await storage.loadPasswords(), isEmpty);
   });
   test('rotation ignores stale old settings after restart', () async {
-    await auth.setMasterPassword('old', 'old');
+    final store = LocalPasswordStore(directory: directory);
+    await store.unlock('old');
+    await store.writePasswords([
+      jsonEncode({'password': 'kept'})
+    ]);
+    store.lock();
+    expect(await auth.verifyMasterPassword('old'), isTrue);
     final prefs = await SharedPreferences.getInstance();
     final oldSettings = prefs.getString('app_settings')!;
-    await auth.changeMasterPassword('old', 'new', 'new');
+    const replacement = '012345';
+    expect(await auth.changeMasterPassword('old', replacement, replacement),
+        isTrue);
     await prefs.setString('app_settings', oldSettings);
     await auth.initialize();
     expect(await auth.verifyMasterPassword('old'), isFalse);
-    expect(await auth.verifyMasterPassword('new'), isTrue);
+    expect(await auth.verifyMasterPassword(replacement), isTrue);
+    expect(await storage.loadPasswords(), [
+      jsonEncode({'password': 'kept'})
+    ]);
   });
   test('lock during unlock does not restore a live session', () async {
-    await auth.setMasterPassword('master', 'master');
+    await auth.setMasterPassword('test master phrase', 'test master phrase');
     await auth.lockApp();
-    final unlocking = auth.verifyMasterPassword('master');
+    final unlocking = auth.verifyMasterPassword('test master phrase');
     await auth.lockApp();
     expect(await unlocking, isFalse);
     expect(auth.isSessionUnlocked, isFalse);
@@ -163,7 +174,7 @@ void main() {
   test(
       'correct encrypted password with cleanup failure reports error without consuming attempts',
       () async {
-    await auth.setMasterPassword('master', 'master');
+    await auth.setMasterPassword('test master phrase', 'test master phrase');
     await auth.lockApp();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('saved_passwords', [
@@ -173,7 +184,7 @@ void main() {
     fault.install();
     final primary = File('${directory.path}/passwords.json');
     final before = await primary.readAsString();
-    await expectLater(auth.verifyMasterPassword('master'),
+    await expectLater(auth.verifyMasterPassword('test master phrase'),
         throwsA(isA<PasswordStoreException>()));
     expect(auth.getFailedAttemptInfo()['failedAttempts'], 0);
     expect(auth.isSessionUnlocked, isFalse);
@@ -184,10 +195,10 @@ void main() {
   test(
       'missing encrypted primary with marker reports recovery rather than password failure',
       () async {
-    await auth.setMasterPassword('master', 'master');
+    await auth.setMasterPassword('test master phrase', 'test master phrase');
     await auth.lockApp();
     await File('${directory.path}/passwords.json').delete();
-    await expectLater(auth.verifyMasterPassword('master'),
+    await expectLater(auth.verifyMasterPassword('test master phrase'),
         throwsA(isA<PasswordStoreException>()));
     expect(auth.getFailedAttemptInfo()['failedAttempts'], 0);
     expect(await File('${directory.path}/passwords.json').exists(), isFalse);

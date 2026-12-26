@@ -11,7 +11,7 @@ class ExportOptionsDialog extends StatefulWidget {
 }
 
 class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
-  bool _encrypt = false;
+  bool _encrypt = true;
 
   @override
   Widget build(BuildContext context) {

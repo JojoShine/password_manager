@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'services/app_update_service.dart';
+import 'services/sensitive_clipboard.dart';
 import 'package:password_manager/pages/home_page.dart';
 import 'package:password_manager/pages/login_page.dart';
 import 'package:password_manager/services/auth_service.dart';
@@ -342,12 +343,16 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    SensitiveClipboard.channel.setMethodCallHandler((call) async {
+      if (call.method == 'screenLocked') await _authService.lockApp();
+    });
     _authService.addListener(_handleAuthStateChanged);
     _checkAuthStatus();
   }
 
   @override
   void dispose() {
+    SensitiveClipboard.channel.setMethodCallHandler(null);
     _authService.removeListener(_handleAuthStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

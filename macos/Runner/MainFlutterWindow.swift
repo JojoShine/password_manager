@@ -5,6 +5,22 @@ import Sparkle
 class MainFlutterWindow: NSWindow {
   private var updaterBridge: LockoraUpdater?
   private var migrationChannel: FlutterMethodChannel?
+  private var securityChannel: FlutterMethodChannel?
+  private let clipboard = LockoraClipboard(.general)
+
+  @objc private func screenLocked(_ notification: Notification) {
+    clipboard.clear()
+    securityChannel?.invokeMethod("screenLocked", arguments: nil)
+  }
+
+  @objc private func applicationWillTerminate(_ notification: Notification) {
+    clipboard.clear()
+  }
+
+  // Keep the Flutter session alive until the user quits or the vault locks.
+  override func performClose(_ sender: Any?) {
+    orderOut(sender)
+  }
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -13,6 +29,28 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
     RegisterGeneratedPlugins(registry: flutterViewController)
     let messenger = flutterViewController.engine.binaryMessenger
+    securityChannel = FlutterMethodChannel(name: "me.tbtparent.lockora/security", binaryMessenger: messenger)
+    securityChannel?.setMethodCallHandler { [clipboard] call, result in
+      switch call.method {
+      case "copySensitive":
+        guard let text = call.arguments as? String, clipboard.copy(text) else {
+          result(FlutterError(code: "clipboard", message: "无法复制", details: nil))
+          return
+        }
+      case "clearSensitive":
+        clipboard.clear()
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(nil)
+    }
+    DistributedNotificationCenter.default().addObserver(
+      self, selector: #selector(screenLocked(_:)), name: Notification.Name("com.apple.screenIsLocked"),
+      object: nil, suspensionBehavior: .deliverImmediately)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(applicationWillTerminate(_:)),
+      name: NSApplication.willTerminateNotification, object: nil)
     updaterBridge = LockoraUpdater(messenger: messenger)
     migrationChannel = FlutterMethodChannel(name: "me.tbtparent.lockora/migration", binaryMessenger: messenger)
     migrationChannel?.setMethodCallHandler { call, result in
@@ -25,6 +63,27 @@ class MainFlutterWindow: NSWindow {
       }
     }
     super.awakeFromNib()
+  }
+}
+
+final class LockoraClipboard: NSObject {
+  private let board: NSPasteboard
+  private var revision: Int?
+
+  init(_ board: NSPasteboard) {
+    self.board = board
+  }
+
+  func copy(_ text: String) -> Bool {
+    board.clearContents()
+    guard board.setString(text, forType: .string) else { return false }
+    revision = board.changeCount
+    return true
+  }
+
+  func clear() {
+    if revision == board.changeCount { board.clearContents() }
+    revision = nil
   }
 }
 

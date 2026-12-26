@@ -7,6 +7,7 @@ import '../models/category.dart';
 import '../models/password_entry.dart';
 import '../services/theme_service.dart';
 import '../theme/internal_ui_theme.dart';
+import 'credential_copy.dart';
 
 /// 密码添加/编辑弹窗
 class PasswordAddDialog extends StatefulWidget {
@@ -109,15 +110,8 @@ class _PasswordAddDialogState extends State<PasswordAddDialog>
     HapticFeedback.mediumImpact();
   }
 
-  /// 复制到剪贴板
   void _copyToClipboard(String text, String label) {
-    Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$label 已复制到剪贴板'),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    copyCredential(context, text, label);
     HapticFeedback.lightImpact();
   }
 

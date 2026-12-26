@@ -1,5 +1,7 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <wtsapi32.h>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -8,6 +10,34 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
 FlutterWindow::~FlutterWindow() {}
+
+bool FlutterWindow::CopySensitive(const std::string& text) {
+  const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                        text.c_str(), -1, nullptr, 0);
+  if (!count) return false;
+  HGLOBAL data = GlobalAlloc(GMEM_MOVEABLE, count * sizeof(wchar_t));
+  if (!data) return false;
+  auto buffer = static_cast<wchar_t*>(GlobalLock(data));
+  if (buffer) {
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, buffer, count);
+    GlobalUnlock(data);
+    if (OpenClipboard(GetHandle())) {
+      const bool written = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, data);
+      if (written) clipboard_sequence_ = GetClipboardSequenceNumber();
+      CloseClipboard();
+      if (written) return true;  // The system owns data after SetClipboardData.
+    }
+  }
+  GlobalFree(data);
+  return false;
+}
+
+void FlutterWindow::ClearSensitive() {
+  if (!clipboard_sequence_ || !OpenClipboard(GetHandle())) return;
+  if (GetClipboardSequenceNumber() == clipboard_sequence_) EmptyClipboard();
+  clipboard_sequence_ = 0;
+  CloseClipboard();
+}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -25,6 +55,26 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  using Value = flutter::EncodableValue;
+  security_ = std::make_unique<flutter::MethodChannel<Value>>(
+      flutter_controller_->engine()->messenger(), "me.tbtparent.lockora/security",
+      &flutter::StandardMethodCodec::GetInstance());
+  security_->SetMethodCallHandler([this](const auto& call, auto result) {
+    if (call.method_name() == "copySensitive") {
+      const auto text = std::get_if<std::string>(call.arguments());
+      if (!text || !CopySensitive(*text)) {
+        result->Error("clipboard", "无法复制");
+        return;
+      }
+    } else if (call.method_name() == "clearSensitive") {
+      ClearSensitive();
+    } else {
+      result->NotImplemented();
+      return;
+    }
+    result->Success();
+  });
+  WTSRegisterSessionNotification(GetHandle(), NOTIFY_FOR_THIS_SESSION);
   updater_ = std::make_unique<LockoraUpdater>(GetHandle(), flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -41,6 +91,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  ClearSensitive();
+  security_.reset();
   updater_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
@@ -53,6 +105,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_WTSSESSION_CHANGE && wparam == WTS_SESSION_LOCK && security_) {
+    ClearSensitive();
+    security_->InvokeMethod("screenLocked", nullptr);
+    return 0;
+  }
+  if (message == WM_DESTROY && security_) WTSUnRegisterSessionNotification(hwnd);
   if (updater_ && updater_->HandleMessage(message, wparam, lparam)) return 0;
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {

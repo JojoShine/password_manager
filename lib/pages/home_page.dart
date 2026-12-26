@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -18,6 +17,7 @@ import '../services/secure_storage_service.dart';
 import '../services/settings_service.dart';
 import '../services/theme_service.dart';
 import '../theme/internal_ui_theme.dart';
+import '../widgets/credential_copy.dart';
 import '../widgets/decrypt_password_dialog.dart';
 import '../widgets/export_options_dialog.dart';
 import '../widgets/footer.dart';
@@ -560,7 +560,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           '备份所有密码数据', _exportPasswords),
                       const SizedBox(height: 10),
                       _buildDataAction(context, Icons.table_chart, '导出为 CSV',
-                          '导出为通用表格格式', _exportToCSV),
+                          '明文表格，包含所有账号和密码', _exportToCSV),
                       const SizedBox(height: 10),
                       _buildDataAction(context, Icons.download, '从 JSON 导入',
                           '从 JSON 备份文件恢复', _importPasswords),
@@ -881,45 +881,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         );
       }
-    }
-  }
-
-  /// 分享单个密码（复制到剪贴板）
-  Future<void> _shareOnePassword(PasswordEntry password) async {
-    final buffer = StringBuffer();
-
-    // 标题
-    buffer.writeln(password.title);
-
-    // 网站
-    if (password.website?.isNotEmpty == true) {
-      buffer.writeln('网站/应用：${password.website}');
-    }
-
-    // 账号和密码
-    buffer.writeln('账号：${password.username}');
-    buffer.writeln('密码：${password.password}');
-
-    // 自定义字段
-    if (password.customFields.isNotEmpty) {
-      for (final entry in password.customFields.entries) {
-        buffer.writeln('${entry.key}：${entry.value}');
-      }
-    }
-
-    // 备注
-    if (password.notes?.isNotEmpty == true) {
-      buffer.writeln('备注：${password.notes}');
-    }
-
-    await Clipboard.setData(ClipboardData(text: buffer.toString().trimRight()));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"${password.title}" 已复制到剪贴板'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
     }
   }
 
@@ -2123,7 +2084,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   // 分享按钮
                   IconButton(
-                    onPressed: () => _shareOnePassword(password),
+                    onPressed: () => chooseCredentialCopy(context, password),
                     icon: Icon(
                       Icons.share,
                       size: 18,
@@ -2171,19 +2132,6 @@ class _PasswordViewDialog extends StatefulWidget {
 
 class _PasswordViewDialogState extends State<_PasswordViewDialog> {
   bool _obscurePassword = true;
-
-  /// 复制到剪贴板
-  Future<void> _copyToClipboard(String text, String label) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$label已复制到剪贴板'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2280,7 +2228,7 @@ class _PasswordViewDialogState extends State<_PasswordViewDialog> {
       color: InternalUiTokens.primary,
       actions: [
         IconButton(
-          onPressed: _sharePassword,
+          onPressed: () => chooseCredentialCopy(context, widget.password),
           icon: const Icon(Icons.share),
           color: Colors.white,
           tooltip: '分享',
@@ -2337,7 +2285,7 @@ class _PasswordViewDialogState extends State<_PasswordViewDialog> {
             ),
           ),
           IconButton(
-            onPressed: () => _copyToClipboard(value, label),
+            onPressed: () => copyCredential(context, value, label),
             icon: const Icon(Icons.copy, size: 18),
             tooltip: '复制$label',
           ),
@@ -2405,7 +2353,8 @@ class _PasswordViewDialogState extends State<_PasswordViewDialog> {
             tooltip: _obscurePassword ? '显示密码' : '隐藏密码',
           ),
           IconButton(
-            onPressed: () => _copyToClipboard(widget.password.password, '密码'),
+            onPressed: () =>
+                copyCredential(context, widget.password.password, '密码'),
             icon: const Icon(Icons.copy, size: 18),
             tooltip: '复制密码',
           ),
@@ -2461,7 +2410,8 @@ class _PasswordViewDialogState extends State<_PasswordViewDialog> {
             ),
           ),
           IconButton(
-            onPressed: () => _copyToClipboard(widget.password.notes!, '备注'),
+            onPressed: () =>
+                copyCredential(context, widget.password.notes!, '备注'),
             icon: const Icon(Icons.copy, size: 18),
             tooltip: '复制备注',
           ),
@@ -2603,53 +2553,13 @@ class _PasswordViewDialogState extends State<_PasswordViewDialog> {
             ),
           ),
           IconButton(
-            onPressed: () => _copyToClipboard(value, label),
+            onPressed: () => copyCredential(context, value, label),
             icon: const Icon(Icons.copy, size: 18),
             tooltip: '复制$label',
           ),
         ],
       ),
     );
-  }
-
-  /// 分享密码信息
-  Future<void> _sharePassword() async {
-    final password = widget.password;
-    final buffer = StringBuffer();
-
-    // 标题
-    buffer.writeln(password.title);
-
-    // 网站
-    if (password.website?.isNotEmpty == true) {
-      buffer.writeln('网站/应用：${password.website}');
-    }
-
-    // 账号和密码
-    buffer.writeln('账号：${password.username}');
-    buffer.writeln('密码：${password.password}');
-
-    // 自定义字段
-    if (password.customFields.isNotEmpty) {
-      for (final entry in password.customFields.entries) {
-        buffer.writeln('${entry.key}：${entry.value}');
-      }
-    }
-
-    // 备注
-    if (password.notes?.isNotEmpty == true) {
-      buffer.writeln('备注：${password.notes}');
-    }
-
-    await Clipboard.setData(ClipboardData(text: buffer.toString().trimRight()));
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('"${password.title}" 已复制到剪贴板'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
   }
 
   /// 格式化日期时间

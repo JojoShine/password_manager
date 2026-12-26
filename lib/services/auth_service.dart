@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -8,6 +9,7 @@ import '../models/app_settings.dart';
 import 'settings_service.dart';
 import 'app_update_service.dart';
 import 'secure_storage_service.dart';
+import 'sensitive_clipboard.dart';
 import 'local_password_store.dart';
 
 /// 认证服务类
@@ -24,7 +26,8 @@ class AuthService extends ChangeNotifier {
   int _sessionGeneration = 0;
   static const desktopVaultMarker = 'encrypted-vault-v2';
   SecureStorageService get _storage => SecureStorageService.instance;
-  DateTime? _backgroundedAt;
+  DateTime? _backgroundDeadline;
+  Timer? _backgroundTimer;
 
   bool get isSessionUnlocked => _isSessionUnlocked;
 
@@ -40,7 +43,7 @@ class AuthService extends ChangeNotifier {
     _storage.lockDesktopVault();
     _isSessionUnlocked = false;
     _currentMasterPassword = null;
-    _backgroundedAt = null;
+    _clearBackgroundLock();
     _failedAttempts = 0;
     _lockoutTime = null;
     _currentSettings = await _loadSettings();
@@ -198,9 +201,8 @@ class AuthService extends ChangeNotifier {
       throw ArgumentError('密码不一致');
     }
 
-    if (password.isEmpty) {
-      throw ArgumentError('密码不能为空');
-    }
+    final error = newMasterPasswordError(password);
+    if (error != null) throw ArgumentError(error);
 
     final settings = await getCurrentSettings();
     if (_storage.usesDesktopVault) {
@@ -211,6 +213,7 @@ class AuthService extends ChangeNotifier {
           settings.masterPasswordHash != desktopVaultMarker) {
         throw StateError('请先使用原主密码解锁并迁移密码库');
       }
+      if (generation != _sessionGeneration) return false;
       await _storage.unlockDesktopVault(password);
     }
     if (generation != _sessionGeneration) return false;
@@ -246,6 +249,7 @@ class AuthService extends ChangeNotifier {
     if (_storage.usesDesktopVault) {
       try {
         final encrypted = await _storage.hasEncryptedDesktopVault();
+        if (generation != _sessionGeneration) return false;
         if (!encrypted && settings.masterPasswordHash == desktopVaultMarker) {
           throw const PasswordStoreException('密码库主文件缺失，请保留备份并恢复主文件后重试');
         }
@@ -303,6 +307,7 @@ class AuthService extends ChangeNotifier {
       if (_failedAttempts >= MAX_FAILED_ATTEMPTS) {
         // 达到最大失败次数，锁定账户
         _lockoutTime = DateTime.now();
+        await lockApp();
         await _saveFailedAttempts();
         if (kDebugMode) print('账户已被锁定，锁定时间: $_lockoutTime');
         throw Exception('密码错误次数过多，账户已锁定${LOCKOUT_DURATION_MINUTES}分钟');
@@ -352,26 +357,32 @@ class AuthService extends ChangeNotifier {
 
   /// 记录应用首次离开前台的时间；重复的生命周期通知不会重置计时。
   void markBackgrounded(DateTime at) {
-    _backgroundedAt ??= at;
+    if (_backgroundDeadline != null) return;
+    final timeout =
+        Duration(minutes: SettingsService.instance.lockTimeoutMinutes);
+    _backgroundDeadline = at.add(timeout);
+    _backgroundTimer = Timer(timeout, lockApp);
   }
 
-  /// 应用返回前台时，仅按实际后台停留时间决定是否锁定。
-  Future<bool> resumeFromBackground(DateTime at) async {
-    final backgroundedAt = _backgroundedAt;
-    _backgroundedAt = null;
+  void _clearBackgroundLock() {
+    _backgroundTimer?.cancel();
+    _backgroundTimer = null;
+    _backgroundDeadline = null;
+  }
 
-    if (!_isSessionUnlocked) return true;
-    if (backgroundedAt == null || at.isBefore(backgroundedAt)) return false;
-
-    final timeout = Duration(
-      minutes: SettingsService.instance.lockTimeoutMinutes,
-    );
-    if (at.difference(backgroundedAt) >= timeout) {
+  /// 系统休眠可能延迟定时器，恢复前台或处理扩展请求时再核对截止时间。
+  Future<bool> checkBackgroundLock(DateTime at) async {
+    final deadline = _backgroundDeadline;
+    if (deadline != null && !at.isBefore(deadline)) {
       await lockApp();
-      return true;
     }
+    return !_isSessionUnlocked;
+  }
 
-    return false;
+  Future<bool> resumeFromBackground(DateTime at) {
+    final needsAuth = checkBackgroundLock(at);
+    _clearBackgroundLock();
+    return needsAuth;
   }
 
   /// 获取当前会话的主密码（用于加密操作）
@@ -404,8 +415,9 @@ class AuthService extends ChangeNotifier {
     _sessionGeneration++;
     _storage.lockDesktopVault();
     _currentMasterPassword = null;
-    _backgroundedAt = null;
+    _clearBackgroundLock();
     _setSessionUnlocked(false);
+    await SensitiveClipboard.clear();
 
     // 注意：这里不清除失败尝试记录，保持安全策略
   }
@@ -443,23 +455,13 @@ class AuthService extends ChangeNotifier {
   Future<bool> changeMasterPassword(
       String oldPassword, String newPassword, String confirmPassword) async {
     final generation = _sessionGeneration;
-    // 验证旧密码
-    final isOldPasswordValid = await verifyMasterPassword(oldPassword);
-    if (!isOldPasswordValid) {
+    if (!_isSessionUnlocked) throw StateError('请先解锁密码库');
+    if (newPassword != confirmPassword) throw ArgumentError('新密码不一致');
+    final error = newMasterPasswordError(newPassword);
+    if (error != null) throw ArgumentError(error);
+    if (newPassword == oldPassword) throw ArgumentError('新密码不能与旧密码相同');
+    if (!await verifyMasterPassword(oldPassword)) {
       throw ArgumentError('旧密码不正确');
-    }
-
-    // 验证新密码
-    if (newPassword != confirmPassword) {
-      throw ArgumentError('新密码不一致');
-    }
-
-    if (newPassword.isEmpty) {
-      throw ArgumentError('新密码不能为空');
-    }
-
-    if (newPassword == oldPassword) {
-      throw ArgumentError('新密码不能与旧密码相同');
     }
 
     // 设置新密码
@@ -512,6 +514,11 @@ class AuthService extends ChangeNotifier {
     };
   }
 
+  static String? newMasterPasswordError(String password) {
+    if (password.trim().runes.length < 6) return '主密码至少需要 6 个字符';
+    return null;
+  }
+
   /// 验证密码强度
   static Map<String, dynamic> validatePasswordStrength(String password) {
     final result = {
@@ -531,9 +538,13 @@ class AuthService extends ChangeNotifier {
     final suggestions = <String>[];
 
     // 长度检查
-    if (password.length < 8) {
-      suggestions.add('建议使用8位以上密码');
-    } else if (password.length >= 12) {
+    final error = newMasterPasswordError(password);
+    if (error != null) {
+      issues.add(error);
+      suggestions.add(error);
+    } else if (password.trim().runes.toSet().length == 1) {
+      suggestions.add('建议避免重复使用同一个字符');
+    } else if (password.trim().runes.length >= 15) {
       score += 1;
     }
 
@@ -565,7 +576,7 @@ class AuthService extends ChangeNotifier {
       suggestions.add('建议包含特殊字符');
     }
 
-    result['score'] = score;
+    result['score'] = issues.isEmpty ? score.clamp(0, 4) : 0;
     result['issues'] = issues;
     result['suggestions'] = suggestions;
     result['isValid'] = issues.isEmpty;

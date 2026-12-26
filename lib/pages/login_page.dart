@@ -165,7 +165,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       return '请输入密码';
     }
 
-    return null;
+    return _isFirstLaunch ? AuthService.newMasterPasswordError(value) : null;
   }
 
   /// 验证确认密码
@@ -644,7 +644,7 @@ class _LoginPageState extends State<LoginPage> with TickerProviderStateMixin {
       ),
       decoration: InputDecoration(
         labelText: _isFirstLaunch ? '设置主密码' : '主密码',
-        hintText: _isFirstLaunch ? '请输入至少6位密码' : '请输入主密码',
+        hintText: _isFirstLaunch ? '至少 6 个字符，可使用纯数字' : '请输入主密码',
         prefixIcon: Icon(
           Icons.lock,
           color: Theme.of(context).colorScheme.primary,
