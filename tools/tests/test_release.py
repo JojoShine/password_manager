@@ -91,6 +91,40 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release.validate_zip(archive)
 
+    @patch('time.sleep')
+    def test_oss_installer_retries_only_failed_part_and_reads_back_in_order(self, sleep):
+        import oss2
+        from unittest.mock import Mock
+
+        bucket = Mock()
+        store = release.OSSStore.__new__(release.OSSStore)
+        store.bucket = bucket
+        key = 'releases/3.1.3/Lockora-3.1.3-macos.zip'
+        data = bytes(range(251)) * 9000
+        parts = {}
+        attempts = []
+
+        def upload(name, uid, number, chunk):
+            attempts.append(number)
+            if number == 2 and attempts.count(2) == 1:
+                raise oss2.exceptions.RequestError(OSError('disconnected'))
+            parts[number] = chunk
+            return Mock(etag=str(number), crc=0)
+
+        bucket.upload_part.side_effect = upload
+        store.put(key, data, immutable=True)
+        sleep.assert_called_once_with(1)
+        self.assertEqual(len(attempts), len(parts) + 1)
+        completed = bucket.complete_multipart_upload.call_args
+        self.assertEqual(completed.kwargs['headers']['x-oss-forbid-overwrite'], 'true')
+        archive = b''.join(parts[p.part_number] for p in completed.args[2])
+        self.assertEqual(archive, data)
+        bucket.head_object.return_value = Mock(content_length=len(archive), etag='verified')
+        bucket.get_object.side_effect = lambda name, byte_range, headers: Mock(
+            read=lambda: archive[byte_range[0]:byte_range[1] + 1])
+        self.assertEqual(store.get(key), data)
+        bucket.abort_multipart_upload.assert_not_called()
+
     def test_publish_verifies_every_artifact_before_feeds(self):
         store = Store()
         files = {'a.zip': b'a', 'b.exe': b'b', 'notes.html': b'notes'}

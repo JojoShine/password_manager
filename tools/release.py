@@ -14,6 +14,7 @@ import sys
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
 SP = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
@@ -156,7 +157,25 @@ def publish_objects(store, public, files, feeds):
             raise ValueError(f'Feed promotion verification failed: {name}; retry same candidate')
 
 
+def retry_transfer(transfer):
+    import oss2
+    import time
+
+    def run(offset):
+        for attempt in range(4):
+            try:
+                return transfer(offset)
+            except oss2.exceptions.RequestError:
+                if attempt == 3:
+                    raise
+                time.sleep(2 ** attempt)
+    return run
+
+
 class OSSStore:
+    PART_SIZE = 512 * 1024
+    WORKERS = 12
+
     def __init__(self):
         import oss2
         auth = (oss2.StsAuth(os.environ['OSS_ACCESS_KEY_ID'], os.environ['OSS_ACCESS_KEY_SECRET'],
@@ -167,9 +186,23 @@ class OSSStore:
     def get(self, key):
         import oss2
         try:
-            return self.bucket.get_object(key).read()
-        except oss2.exceptions.NoSuchKey:
-            return None
+            if not key.endswith((".exe", "macos.zip")):
+                return self.bucket.get_object(key).read()
+            head = self.bucket.head_object(key)
+        except oss2.exceptions.ServerError as error:
+            if error.status == 404:
+                return None
+            raise
+        size = head.content_length
+        block = self.PART_SIZE
+
+        @retry_transfer
+        def read(offset):
+            span = (offset, min(size, offset + block) - 1)
+            return self.bucket.get_object(key, byte_range=span, headers={"If-Match": head.etag}).read()
+
+        with ThreadPoolExecutor(self.WORKERS) as pool:
+            return b"".join(pool.map(read, range(0, size, block)))
 
     def put(self, key, data, immutable=False):
         headers = {'Cache-Control': 'public,max-age=31536000,immutable' if immutable else 'public,max-age=60,must-revalidate',
@@ -177,7 +210,27 @@ class OSSStore:
                                    'text/html; charset=utf-8' if key.endswith('.html') else 'application/octet-stream'}
         if immutable:
             headers['x-oss-forbid-overwrite'] = 'true'
-        self.bucket.put_object(key, data, headers=headers)
+        print("Uploading", key, len(data), flush=True)
+        if len(data) < 2 * 1024 * 1024 or not immutable:
+            self.bucket.put_object(key, data, headers=headers)
+            return
+        import oss2
+        block = self.PART_SIZE
+        uid = self.bucket.init_multipart_upload(key, headers=headers).upload_id
+
+        @retry_transfer
+        def send(offset):
+            number = offset // block + 1
+            result = self.bucket.upload_part(key, uid, number, data[offset:offset + block])
+            return oss2.models.PartInfo(number, result.etag, part_crc=result.crc)
+
+        try:
+            with ThreadPoolExecutor(self.WORKERS) as pool:
+                parts = list(pool.map(send, range(0, len(data), block)))
+            self.bucket.complete_multipart_upload(key, uid, parts, headers={"x-oss-forbid-overwrite": "true"})
+        except Exception:
+            self.bucket.abort_multipart_upload(key, uid)
+            raise
 
 
 def candidate(out, cfg, current):
